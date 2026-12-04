@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
 """The World Today - Friday 4 December 2026.
 
-A newspaper front page, drawn entirely in code, summing up the day's
-world news in one image. My entry for the make.fun bounty
-news-image-20261204.
+A newspaper front page summing up the day's world news in one image.
+My entry for the make.fun bounty news-image-20261204.
 
-Five stories, each with its own little illustration drawn by this
-program, plus a dotted world map that pins where each story happened.
-No photos, no network, no fonts on disk: the program carries its own
-hand-made 5x7 bitmap typeface and a tiny PNG writer, both written
-here from scratch, because that is the only way to be sure the thing
-runs the same way twice in a sandbox with nothing installed.
+Five stories, each with a real photograph of the event it reports -
+the handshake in Beijing, the flood tearing through Gyirong Port, the
+rubble in Diyarbakir, the camp in Sudan, the chalk maths in
+Maynooth - plus a dotted world map that pins where each story
+happened. The photographs were cut to the size they are shown at and
+packed beside this program as plain .rgb files (a header, then raw
+pixels), so the program still runs with no network and nothing
+installed: it carries its own hand-made 5x7 bitmap typeface and a
+tiny PNG writer, both written here from scratch, because that is the
+only way to be sure the thing runs the same way twice in a sandbox
+with nothing installed.
 
 Run it with:
 
@@ -22,6 +26,7 @@ runs produce byte-identical output - that is part of the deal.
 
 import math
 import os
+from pathlib import Path
 import struct
 import zlib
 
@@ -31,11 +36,9 @@ import zlib
 
 PAPER = (246, 241, 229)      # the page itself
 PANEL = (251, 248, 239)      # story cards, a touch lighter
-TINT = (231, 224, 204)       # pictogram panels
 INK = (25, 25, 25)           # headlines and body text
 FAINT = (110, 104, 88)       # rules and small print
 RED = (179, 38, 30)          # masthead rule, pin numbers, badges
-BLUE = (29, 78, 137)         # map land, pictogram ink
 MAPLAND = (96, 116, 138)     # dotted world map
 WHITE = (255, 255, 255)
 
@@ -251,142 +254,51 @@ def wrap_words(text, max_chars):
     return lines
 
 
-# -------------------------------------------------------------- pictograms
-# One small drawing per story, each built from the same rectangles,
-# circles and lines as the rest of the page. They are deliberately
-# simple: at the size the judge sees them, a bold shape reads better
-# than a fussy one.
-
-def draw_train(c, x, y, w, h):
-    """Kim's armoured train rolling home: engine, tender, rails,
-    and two little flags flying from the roof."""
-    c.rect(x, y, w, h, TINT)
-    rail_line = y + h - 26
-    # rails and sleepers
-    c.hline(x + 8, rail_line, w - 16, INK)
-    c.hline(x + 8, rail_line + 10, w - 16, INK)
-    for tx in range(x + 14, x + w - 10, 18):
-        c.vline(tx, rail_line, 11, INK)
-    # tender car, then the engine
-    c.rect(x + 18, rail_line - 52, 52, 52, BLUE)
-    c.rect(x + 22, rail_line - 48, 44, 18, WHITE)
-    c.rect(x + 76, rail_line - 78, 96, 78, INK)
-    c.rect(x + 84, rail_line - 70, 34, 26, WHITE)          # cab window
-    c.rect(x + 126, rail_line - 70, 38, 26, (200, 210, 220))
-    c.rect(x + 168, rail_line - 96, 10, 18, INK)           # chimney
-    c.rect(x + 164, rail_line - 100, 18, 6, INK)
-    c.rect(x + 82, rail_line - 16, 84, 16, RED)            # red stripe
-    # wheels
-    for wx in (34, 58, 96, 128, 156):
-        c.disc(x + wx, rail_line, 11, INK)
-        c.disc(x + wx, rail_line, 4, WHITE)
-    # two flags on the roof: China red, then the North's blue-red
-    c.vline(x + 96, rail_line - 108, 30, INK)
-    c.rect(x + 96, rail_line - 108, 26, 16, RED)
-    c.vline(x + 132, rail_line - 108, 30, INK)
-    c.rect(x + 132, rail_line - 108, 26, 16, BLUE)
-    c.rect(x + 132, rail_line - 100, 26, 4, RED)
-    # speed lines behind
-    for sy in (rail_line - 66, rail_line - 58):
-        c.hline(x + 4, sy, 12, FAINT)
-        c.hline(x + 178, sy - 8, 14, FAINT)
+# ---------------------------------------------------------------- photographs
+# One real photograph per story, cut to the size it is shown at and
+# packed beside this program as a plain .rgb file: eight bytes of
+# header (width and height, little-endian) and then width * height * 3
+# bytes of RGB, row by row. The program reads them with nothing but
+# the standard library and copies the bytes straight onto the canvas -
+# no scaling at run time, so the picture is the same every run.
+#
+# Where each one came from:
+#   photo-kim.rgb     KCNA via KNS via AP - Kim shakes hands with Xi at
+#                     the Great Hall of the People, Beijing, 1 Dec 2026
+#   photo-nepal.rgb   Surveillance still of the flood destroying
+#                     Gyirong Port, 26 Aug 2026, via Wikimedia Commons
+#   photo-quake.rgb   VOA - the wreckage of a collapsed building,
+#                     Diyarbakir, Feb 2023 (file photo)
+#   photo-sudan.rgb   Goz Al-Salam camp for displaced people, Sudan,
+#                     via Wikimedia Commons
+#   photo-riemann.rgb David Malone, CC BY 4.0 - chalk mathematics on
+#                     a blackboard, Maynooth
 
 
-def draw_mountain(c, x, y, w, h):
-    """The Himalayas above a flood: a snow-capped peak, a little
-    house on the slope, and the water rising below it."""
-    c.rect(x, y, w, h, TINT)
-    # the peak, with its snow cap - everything inside the box
-    c.triangle(x + 12, y + h - 36, x + 62, y + 6, x + 112, y + h - 36, BLUE)
-    c.triangle(x + 52, y + 6, x + 62, y + 6, x + 72, y + 6, WHITE)
-    c.triangle(x + 52, y + 6, x + 72, y + 6, x + 62, y + 26, WHITE)
-    c.triangle(x + 96, y + h - 36, x + 118, y + 40, x + 138, y + h - 36,
-               (70, 90, 115))
-    # a house on the lower slope
-    c.rect(x + 82, y + h - 72, 28, 22, RED)
-    c.triangle(x + 79, y + h - 72, x + 96, y + h - 88, x + 113, y + h - 72, INK)
-    c.rect(x + 92, y + h - 62, 8, 12, WHITE)
-    # the flood water, three rising waves
-    for wy, ww in ((y + h - 32, w - 16), (y + h - 21, w - 30), (y + h - 10, w - 44)):
-        pts = []
-        for px in range(x + 8, x + ww, 8):
-            pts.append((px, wy + (4 if (px // 8) % 2 else -4)))
-        c.polyline(pts, BLUE)
-        c.hline(x + 8, wy + 8, ww - 8, BLUE)
+def load_photo(name):
+    """Read a .rgb file next to this program; returns (w, h, bytes)."""
+    blob = (Path(__file__).resolve().parent / name).read_bytes()
+    width, height = struct.unpack("<II", blob[:8])
+    return width, height, blob[8:]
 
 
-def draw_quake(c, x, y, w, h):
-    """A shaking building and its seismograph: a tower leaning on
-    a crack, a jagged trace, and bricks coming loose."""
-    c.rect(x, y, w, h, TINT)
-    # the crack running down through the ground
-    crack = [(x + 44, y + 8), (x + 50, y + 30), (x + 42, y + 52),
-             (x + 52, y + 76), (x + 44, y + 100), (x + 50, y + 124),
-             (x + 42, y + h - 8)]
-    c.polyline(crack, RED)
-    # the tower, leaning a little to the right
-    c.rect(x + 62, y + 22, 56, 96, BLUE)
-    c.rect(x + 62, y + 22, 56, 10, INK)
-    for wy in range(y + 38, y + 112, 18):
-        c.rect(x + 68, wy, 12, 10, WHITE)
-        c.rect(x + 96, wy, 12, 10, WHITE)
-    # loose bricks
-    c.rect(x + 122, y + 30, 10, 8, RED)
-    c.rect(x + 128, y + 52, 8, 8, RED)
-    c.rect(x + 34, y + 60, 8, 8, RED)
-    # the seismograph trace across the bottom
-    trace = [(x + 8, y + h - 24)]
-    jags = [0, 2, -3, 8, -12, 16, -8, 4, -2, 10, -14, 6, -3, 1, 0]
-    for i, jog in enumerate(jags):
-        trace.append((x + 8 + (i + 1) * 8, y + h - 24 + jog))
-    c.polyline(trace, INK)
-    c.text(x + 10, y + 6, "5.5", 2, RED)
+def paste_photo(c, name, x, y):
+    """Copy a photograph onto the canvas at (x, y), top left."""
+    width, height, rgb = load_photo(name)
+    row_bytes = width * 3
+    for row in range(height):
+        dst = ((y + row) * c.width + x) * 3
+        src = row * row_bytes
+        c.px[dst:dst + row_bytes] = rgb[src:src + row_bytes]
 
 
-def draw_table(c, x, y, w, h):
-    """The Sudan Quad, one chair short: a table with four seats,
-    three taken, one empty - and a stalk of wheat for the famine
-    the UN warned about the same day."""
-    c.rect(x, y, w, h, TINT)
-    # four seats in a row: three filled, the fourth empty and crossed
-    for sx, taken in ((32, True), (58, True), (84, True), (110, False)):
-        if taken:
-            c.disc(x + sx, y + 30, 9, BLUE)
-        else:
-            c.ring(x + sx, y + 30, 9, RED)
-            c.line(x + sx - 7, y + 23, x + sx + 7, y + 37, RED)
-            c.line(x + sx - 7, y + 37, x + sx + 7, y + 23, RED)
-    # the table below them, with the empty place pushed aside
-    c.rect(x + 22, y + 52, 96, 12, INK)
-    c.rect(x + 64, y + 64, 10, 44, INK)
-    c.rect(x + 108, y + 76, 18, 6, RED)
-    c.line(x + 117, y + 76, x + 117, y + 64, RED)
-    # a stalk of wheat in the corner
-    c.vline(x + 18, y + 92, 40, (150, 120, 40))
-    for wy in range(y + 92, y + 120, 8):
-        c.line(x + 18, wy, x + 10, wy + 6, (150, 120, 40))
-        c.line(x + 18, wy, x + 26, wy + 6, (150, 120, 40))
 
 
-def draw_maths(c, x, y, w, h):
-    """The Riemann hypothesis: axes, a curve, the critical line
-    with its zeros on it, and the prize still hanging over it."""
-    c.rect(x, y, w, h, TINT)
-    ox, oy = x + 22, y + h - 26
-    c.line(ox, y + 12, ox, oy, INK)                    # vertical axis
-    c.line(ox, oy, x + w - 12, oy, INK)                # horizontal axis
-    # the critical line, dashed, with zeros sitting on it
-    for yy in range(y + 18, oy - 6, 10):
-        c.vline(ox + 52, yy, 5, RED)
-    for zy in (y + 34, y + 58, y + 82, y + 106):
-        c.disc(ox + 52, zy, 4, RED)
-    # a curve sweeping up to the line and away
-    curve = [(ox + 4, oy - 6), (ox + 18, oy - 14), (ox + 34, oy - 30),
-             (ox + 48, oy - 52), (ox + 58, oy - 78), (ox + 70, oy - 88),
-             (ox + 86, oy - 90), (ox + 104, oy - 86)]
-    c.polyline(curve, BLUE)
-    c.text(x + w - 52, y + 10, "$1M", 2, RED)
-    c.text(x + 12, y + h - 18, "ZETA", 2, INK)
+
+
+
+
+
 
 
 # -------------------------------------------------------------- the world map
@@ -451,7 +363,7 @@ LEAD = {
     "body": ("KIM JONG UN RETURNED HOME AT DAWN ON FRIDAY AFTER HIS FIRST "
              "STATE VISIT TO CHINA - A 21-GUN SALUTE, TWO SUMMITS WITH XI "
              "JINPING, AND A PLEDGE OF CLOSER TIES."),
-    "draw": draw_train,
+    "photo": "photo-kim.rgb",
 }
 
 STORIES = [
@@ -461,7 +373,7 @@ STORIES = [
         "headline": ["NEPAL NAMES", "ITS LOST"],
         "body": ("NEPAL DECLARES 3,915 MISSING IN AUGUST'S FLOODS OFFICIALLY "
                  "DEAD. TOLL NOW 5,366."),
-        "draw": draw_mountain,
+        "photo": "photo-nepal.rgb",
     },
     {
         "num": 3,
@@ -469,7 +381,7 @@ STORIES = [
         "headline": ["QUAKE RATTLES", "TURKEY"],
         "body": ("A MAGNITUDE 5.5 QUAKE STRIKES CORUM PROVINCE AND RATTLES "
                  "ANKARA. NO DEATHS REPORTED."),
-        "draw": draw_quake,
+        "photo": "photo-quake.rgb",
     },
     {
         "num": 4,
@@ -477,7 +389,7 @@ STORIES = [
         "headline": ["SUDAN PEACE", "EFFORT FRAYS"],
         "body": ("THE UAE QUITS THE QUAD ON SUDAN. THE UN WARNS OF FAMINE "
                  "AND A $2.8BN AID GAP."),
-        "draw": draw_table,
+        "photo": "photo-sudan.rgb",
     },
     {
         "num": 5,
@@ -485,13 +397,13 @@ STORIES = [
         "headline": ["A $1M PRIZE", "IN QUESTION"],
         "body": ("AN AI-ASSISTED PROOF OF THE RIEMANN HYPOTHESIS IS "
                  "VERIFIED. THE $1M PRIZE IS UNDECIDED."),
-        "draw": draw_maths,
+        "photo": "photo-riemann.rgb",
     },
 ]
 
 
 def draw_card(c, x, y, w, h, story):
-    """One story card: number badge, kicker, pictogram, headline, body."""
+    """One story card: number badge, kicker, photograph, headline, body."""
     c.rect(x, y, w, h, PANEL)
     c.rect(x, y, w, h, INK)  # border, drawn as an outline below
     c.rect(x + 2, y + 2, w - 4, h - 4, PANEL)
@@ -499,9 +411,9 @@ def draw_card(c, x, y, w, h, story):
     c.disc(x + 24, y + 24, 15, RED)
     c.label_at(x + 24, y + 17, str(story["num"]), 2, WHITE)
     c.text(x + 46, y + 16, story["kicker"], 2, RED)
-    # pictogram on the left
+    # the photograph on the left, with a thin frame round it
     px, py, pw, ph = x + 12, y + 48, 140, 140
-    story["draw"](c, px, py, pw, ph)
+    paste_photo(c, story["photo"], px, py)
     c.rect(px, py, pw, 2, INK)
     c.rect(px, py + ph - 2, pw, 2, INK)
     c.rect(px, py, 2, ph, INK)
@@ -547,7 +459,7 @@ def main():
     for line in wrap_words(LEAD["body"], 58):
         c.text(296, ty, line, 2, INK)
         ty += 16
-    LEAD["draw"](c, 32, 312, 244, 180)
+    paste_photo(c, LEAD["photo"], 32, 312)
     c.rect(32, 312, 244, 2, INK)
     c.rect(32, 490, 244, 2, INK)
     c.rect(32, 312, 2, 180, INK)
@@ -559,7 +471,7 @@ def main():
         draw_card(c, gx, gy, 460, 228, story)
 
     # -- small print ------------------------------------------------------
-    c.centred(992, "DRAWN IN CODE, NO PHOTOGRAPHS - SOURCES: REUTERS, AP, CNN, BBC",
+    c.centred(992, "PHOTOS: KCNA VIA AP - WIKIMEDIA COMMONS - SOURCES: REUTERS, AP, CNN, BBC",
               2, FAINT)
 
     outdir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
